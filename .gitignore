@@ -1,0 +1,9 @@
+.env
+/storage
+/storage/*
+/storage/generated-images/*
+/storage/uploads/*
+/storage/logs/*
+/storage/cache/*
+/storage/*.sqlite
+!storage/.gitkeep

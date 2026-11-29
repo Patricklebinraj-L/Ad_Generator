@@ -1,0 +1,1384 @@
+# AI-Powered Social Media Content Creation & Auto-Publishing Platform
+
+Act as a senior software architect, UI/UX designer, AI engineer, and full-stack PHP developer. Build a complete, production-ready, modern web application that enables users to connect their social media accounts, generate posts and images using AI, manage content, and automatically publish posts to connected social media platforms based on custom schedules and time zones.
+
+Do not build just a demo, static UI, or frontend prototype. Build a functional, modular, scalable application with frontend, backend, database, integrations, scheduling, background processing, and proper error handling.
+
+---
+
+## 1. Project Goal
+
+Build a platform where users can:
+
+- Connect Facebook, Instagram, and LinkedIn accounts.
+- Connect accounts once and keep them connected until manually disconnected, deleted, or authorization expires/requires renewal.
+- Create content using AI assistance.
+- Generate AI images based on post content.
+- Create reusable posting schedules.
+- Select social media accounts/pages for publishing.
+- Automatically publish generated content at scheduled times.
+- Manage all previously created posts.
+- Reschedule posts and modify publishing destinations.
+- Monitor generation, scheduling, publishing, and failures.
+- Manage application preferences and integrations.
+
+The platform should be designed as a professional SaaS application that can support multiple users and multiple connected accounts.
+
+---
+
+## 2. Technology Stack
+
+### Backend
+- PHP 8.2+
+- MySQL 8+
+- PDO with prepared statements
+- REST API architecture
+- PHP sessions or secure authentication architecture
+- Cron jobs for background task processing
+- Modular service architecture
+
+### Frontend
+- HTML5
+- CSS3
+- JavaScript ES6+
+- jQuery AJAX
+- Bootstrap 5
+- Material UI-inspired design system
+- Font Awesome
+- Responsive layouts
+- Chart.js where necessary
+- SweetAlert2
+- Select2
+- Flatpickr
+- Cropper.js where appropriate
+- Free and open-source frontend libraries when beneficial
+
+Use Bootstrap as the primary framework. Do not mix React/MUI React components into a PHP/jQuery project. Use a consistent Material-inspired visual design through Bootstrap, custom CSS, and suitable free libraries.
+
+### AI Providers
+Create a provider abstraction supporting:
+
+- OpenAI / ChatGPT API
+- Google Gemini API
+
+Users should be able to configure their preferred AI provider, model, and API key through settings.
+
+Do not hardcode API keys.
+
+---
+
+# 3. Application Architecture
+
+Build the application using a clean, modular architecture.
+
+Suggested structure:
+
+```text
+project/
+│
+├── app/
+│   ├── Controllers/
+│   ├── Services/
+│   │   ├── AI/
+│   │   ├── Social/
+│   │   ├── Scheduler/
+│   │   ├── Publishing/
+│   │   └── ImageGeneration/
+│   ├── Models/
+│   ├── Repositories/
+│   ├── Middleware/
+│   ├── Helpers/
+│   ├── Jobs/
+│   └── Validators/
+│
+├── config/
+├── database/
+│   ├── migrations/
+│   └── seeds/
+│
+├── public/
+│   ├── assets/
+│   │   ├── css/
+│   │   ├── js/
+│   │   ├── images/
+│   │   └── uploads/
+│   ├── index.php
+│   └── api/
+│
+├── storage/
+│   ├── generated-images/
+│   ├── logs/
+│   ├── cache/
+│   └── temporary/
+│
+├── cron/
+│   ├── schedule_dispatcher.php
+│   ├── ai_generation_worker.php
+│   ├── publishing_worker.php
+│   └── cleanup.php
+│
+├── views/
+│   ├── layouts/
+│   ├── dashboard/
+│   ├── social-accounts/
+│   ├── create-post/
+│   ├── posts/
+│   ├── schedules/
+│   └── settings/
+│
+├── routes/
+├── .env.example
+└── README.md
+```
+
+Adjust the structure if a better architecture is necessary, but keep it modular, maintainable, and suitable for shared hosting or a VPS environment.
+
+---
+
+# 4. UI/UX Requirements
+
+Design a premium, modern SaaS dashboard.
+
+### Design direction
+- Modern and professional
+- Clean SaaS dashboard
+- Minimal clutter
+- Elegant cards
+- Soft shadows
+- Smooth transitions
+- Consistent spacing
+- Responsive design
+- Light mode and dark mode
+- Mobile-friendly
+- Attractive empty states
+- Loading skeletons
+- Toast notifications
+- Modal-based workflows
+- Interactive dashboard components
+
+### Layout
+
+Desktop:
+
+- Sidebar navigation
+- Top navbar
+- Search
+- Notification area
+- User profile
+- Main content area
+
+Mobile:
+
+- Responsive collapsible navigation
+- Mobile-friendly cards
+- Easy-to-use modals and forms
+
+### Sidebar Navigation
+
+1. Dashboard
+2. Social Accounts
+3. Create Post
+4. Posts & Content
+5. Schedules
+6. AI Content Studio
+7. Analytics (prepare extensible structure)
+8. Settings
+
+---
+
+# 5. Dashboard
+
+Create a dashboard displaying real data from the database.
+
+### KPI cards
+
+- Total connected accounts
+- Total scheduled posts
+- AI-generated content
+- Published posts
+- Failed posts
+- Posts awaiting approval
+
+### Dashboard widgets
+
+- Upcoming scheduled posts
+- Recent posts
+- Social account connection status
+- AI generation activity
+- Publishing activity
+- Schedule calendar preview
+- Performance metrics, if API access is available
+
+Use Chart.js for useful visual analytics.
+
+Do not display fake hardcoded statistics once the backend is connected.
+
+---
+
+# 6. Social Media Account Connection
+
+Create a dedicated social media connection management section.
+
+Supported platforms:
+
+- Facebook Pages
+- Instagram professional accounts
+- LinkedIn profiles/pages where publishing API permissions allow
+
+### Connection workflow
+
+1. User clicks Connect.
+2. User selects a platform.
+3. Redirect to the platform's official OAuth authorization page.
+4. User authorizes the application.
+5. OAuth callback is processed by the backend.
+6. Retrieve the available accounts, pages, and publishing destinations permitted by the API.
+7. Allow the user to select which pages/accounts to connect.
+8. Store connection information securely.
+9. Display connected accounts in the application.
+
+### Connection cards
+
+Each account should show:
+
+- Platform logo
+- Account name
+- Username
+- Profile/page image
+- Account type
+- Connection status
+- Token expiry status if available
+- Last synchronization
+- Disconnect button
+- Reconnect button when needed
+
+### Connection persistence
+
+Accounts should remain connected across sessions.
+
+Do not unnecessarily ask the user to reconnect every time they create a post or schedule.
+
+Only require reauthorization when:
+
+- The user manually disconnects.
+- The authorization is revoked.
+- The token expires and cannot be refreshed.
+- Required permissions change.
+- The social platform requires reauthentication.
+
+### Important security requirement
+
+Do NOT store OAuth access tokens, refresh tokens, or API secrets in localStorage, sessionStorage, or JavaScript-accessible variables.
+
+Store encrypted credentials securely on the server side in the database.
+
+Use:
+
+- Token encryption at rest
+- Secure OAuth state validation
+- CSRF protection
+- OAuth callback validation
+- Secure session cookies
+- Access-control checks
+- Token refresh mechanisms where supported
+- Least-privilege permissions
+
+The frontend should receive only safe account metadata, never raw OAuth credentials.
+
+### Platform API implementation
+
+Use official APIs only.
+
+Build separate services:
+
+```text
+FacebookService.php
+InstagramService.php
+LinkedInService.php
+```
+
+Each service should implement the relevant functionality through a common interface where practical:
+
+- OAuth authorization
+- OAuth callback
+- Account discovery
+- Account synchronization
+- Publishing
+- Media uploading
+- Publishing status retrieval
+- Token refreshing
+- Error handling
+- Disconnecting
+
+Do not assume every account supports the same publishing features.
+
+Respect platform restrictions, API permissions, content requirements, media specifications, publishing limits, and app-review requirements.
+
+If an API capability is unavailable, clearly identify it in the UI rather than pretending it works.
+
+---
+
+# 7. AI Content Creation – Multi-Step Wizard
+
+Create an elegant multi-step modal or full-screen wizard.
+
+Use dynamic steps with:
+
+- Next
+- Previous
+- Save Draft
+- Cancel
+- Progress indicator
+
+Form state should persist while navigating between steps.
+
+### Step 1 – Basic Content
+
+Fields:
+
+- What is this post about? (Required)
+- Schedule name
+- Campaign name (Optional)
+- Content category
+- Target audience
+- Business/brand details
+- Additional context
+- Language
+- Content objective
+
+Examples:
+
+- Product promotion
+- Brand awareness
+- Educational content
+- Engagement
+- Lead generation
+- Announcement
+- Event promotion
+- Personal branding
+
+### Step 2 – Content Style and Theme
+
+Provide a dynamic theme selection system.
+
+Initial presets:
+
+- Elegant
+- Minimal
+- Professional
+- Futuristic
+- Luxury
+- Creative
+- Casual
+- Bold
+- Friendly
+- Corporate
+- Modern
+- Inspirational
+- Funny
+- Educational
+- Promotional
+
+Allow users to:
+
+- Select a theme
+- Enter a custom style
+- Choose tone of voice
+- Select emojis preference
+- Select hashtag preference
+- Choose CTA style
+- Configure content length
+
+Allow users to combine themes and custom instructions.
+
+### Step 3 – AI Content Preferences
+
+Allow users to configure:
+
+- AI provider
+- AI model
+- Generate text
+- Generate hashtags
+- Generate CTA
+- Generate image prompt
+- Generate image
+- Number of content variations
+
+Users should be able to preview and regenerate content before scheduling.
+
+Support ChatGPT and Gemini using an interchangeable AI service architecture.
+
+### Step 4 – Schedule and Time
+
+Scheduling fields:
+
+- Schedule name
+- Start date
+- Start time
+- Time zone
+- Frequency
+
+Frequency options:
+
+- One-time
+- Daily
+- Weekly
+- Custom days
+- Monthly (prepare extensible support)
+
+### Time zone requirements
+
+Time zones must use valid IANA identifiers, such as:
+
+```text
+Asia/Kolkata
+America/New_York
+Europe/London
+```
+
+Automatically detect the user's browser time zone as a default, but allow manual changes.
+
+Store schedule information in a reliable format.
+
+Store execution timestamps in UTC and preserve the original time zone configuration for recurring schedules.
+
+Recurring schedules must calculate their next execution time correctly based on the configured local time zone, including daylight-saving changes.
+
+Display the schedule time clearly in the user's configured time zone.
+
+### Frequency options
+
+Daily:
+- Every day
+- Custom interval, where supported
+
+Weekly:
+- Select weekday(s)
+
+Custom days:
+- Monday
+- Tuesday
+- Wednesday
+- Thursday
+- Friday
+- Saturday
+- Sunday
+
+Monthly:
+- Specific day of month
+- Prepare support for last-day-of-month scheduling
+
+Allow schedule end date or maximum occurrence count as optional fields.
+
+---
+
+# 8. Social Media Destination Selection
+
+Dynamically display all connected accounts/pages.
+
+Allow users to select multiple publishing destinations for a single schedule.
+
+Example:
+
+```text
+☑ Facebook – My Business Page
+☑ Instagram – Business Account
+☑ LinkedIn – Company Page
+☐ LinkedIn – Personal Profile
+```
+
+Each destination should show:
+
+- Platform
+- Account/page name
+- Profile image
+- Account type
+- Connection status
+- Publishing compatibility
+
+Validate that the selected destination supports the content type.
+
+For example:
+
+- Image posts
+- Text posts
+- Link posts
+- Video posts (prepare extensibility)
+
+Platform-specific content should be configurable when required.
+
+---
+
+# 9. Post Generation and Preview
+
+Before creating the schedule, generate a preview.
+
+The preview should include:
+
+- AI-generated post text
+- Image prompt
+- Generated image preview, when available
+- Hashtags
+- CTA
+- Selected platforms
+- Schedule details
+- Content variations
+
+Provide actions:
+
+- Regenerate content
+- Regenerate image
+- Edit post text before approval
+- Save draft
+- Submit schedule
+- Cancel
+
+The user should be able to see how the post may look on each selected platform.
+
+Create platform-specific preview components, such as:
+
+- Facebook preview
+- Instagram preview
+- LinkedIn preview
+
+Content previews should adapt to platform formatting.
+
+---
+
+# 10. Schedule Creation and Background Processing
+
+When the user submits the wizard:
+
+1. Validate the form.
+2. Save the schedule.
+3. Save selected social accounts.
+4. Generate the appropriate recurring execution records.
+5. Create an AI-generation job.
+6. Return a successful response.
+7. Display the schedule in the application.
+
+Do not make AI image generation block the user's browser request.
+
+Use asynchronous background jobs.
+
+---
+
+# 11. Cron-Based Background Job System
+
+Implement a reliable PHP-based background processing system using MySQL job queues.
+
+Avoid unnecessary external dependencies that require expensive infrastructure.
+
+### Cron Job A – Schedule Dispatcher
+
+Run every 5 minutes.
+
+Responsibilities:
+
+- Find schedules due for processing.
+- Validate schedule status.
+- Identify the next occurrence.
+- Prevent duplicate execution.
+- Create queue jobs for content generation.
+- Advance the schedule's next execution time.
+- Handle recurring schedules.
+- Respect time zones.
+- Create execution records.
+
+Use locking and unique constraints to prevent the same schedule occurrence from being queued multiple times.
+
+### Cron Job B – AI Generation Worker
+
+Run every minute.
+
+Responsibilities:
+
+- Retrieve queued AI content-generation jobs.
+- Claim jobs atomically.
+- Generate AI post content.
+- Generate platform-specific variations when needed.
+- Create image prompts.
+- Generate AI images.
+- Store generated image files.
+- Store AI content and metadata in the database.
+- Update job status.
+- Notify users that the post content and image have been generated.
+- Retry temporary failures with exponential backoff.
+- Mark permanent failures clearly.
+
+### Cron Job C – Publishing Worker
+
+Run every minute.
+
+Responsibilities:
+
+- Find publishing jobs that are due.
+- Verify the post is approved if approval is required.
+- Verify the destination account remains connected.
+- Publish content through the appropriate platform API.
+- Upload images/media.
+- Track platform response IDs.
+- Update publishing status.
+- Retry transient errors.
+- Avoid duplicate publishing.
+- Store failure messages and diagnostics.
+- Notify users after publishing.
+
+### Cron Job D – Maintenance
+
+Run daily or periodically.
+
+Responsibilities:
+
+- Clean up temporary files.
+- Delete expired cache records.
+- Remove abandoned jobs when appropriate.
+- Archive old logs.
+- Validate token expiry.
+- Identify disconnected accounts.
+- Detect stalled jobs.
+- Maintain database health.
+
+---
+
+# 12. AI Image Generation
+
+Create a dedicated image-generation service.
+
+The AI should generate an image prompt from the post's content and configured theme.
+
+The image-generation prompt should include:
+
+- Main subject
+- Scene
+- Brand style
+- Theme
+- Color palette
+- Composition
+- Lighting
+- Camera/visual style
+- Background
+- Platform aspect ratio
+- Quality instructions
+- Negative instructions when supported
+
+Example:
+
+```text
+Post topic:
+Promoting a new coffee shop
+
+Theme:
+Elegant and modern
+
+Target:
+Young professionals
+
+Image:
+Premium lifestyle photography,
+warm lighting,
+clean composition,
+subtle brand colors,
+high-quality social media creative.
+```
+
+### Image generation provider
+
+Implement a provider interface.
+
+Use an available AI image-generation API configured by the administrator or user.
+
+Do not assume the text-generation API automatically supports image generation.
+
+Support provider configuration, API keys, models, limits, errors, and retries.
+
+### Image processing
+
+Implement:
+
+- Image validation
+- MIME validation
+- File-size validation
+- Dimension validation
+- Aspect-ratio handling
+- Thumbnail generation
+- Compression
+- Secure filenames
+- Storage paths
+- Duplicate prevention
+
+Prepare platform-specific image variants when needed.
+
+### Storage
+
+Store images on the server initially.
+
+Design the storage layer so it can later be migrated to S3-compatible object storage.
+
+Never store large image binary data directly in MySQL unless there is a specific reason.
+
+Store file paths and metadata in the database.
+
+---
+
+# 13. Posts and Content Management
+
+Create a Posts section displaying previously generated content.
+
+### Post listing
+
+Include:
+
+- Thumbnail
+- Post title or summary
+- Content preview
+- AI prompt
+- Theme
+- Created date
+- Schedule
+- Scheduled time
+- Time zone
+- Social destinations
+- Publishing status
+
+### Filters
+
+- All posts
+- Drafts
+- AI generation pending
+- Generated
+- Awaiting approval
+- Scheduled
+- Publishing
+- Published
+- Failed
+- Archived
+
+### Search and sorting
+
+- Search content
+- Search schedule names
+- Filter by social platform
+- Filter by account
+- Filter by date
+- Sort by created date
+- Sort by scheduled date
+- Sort by status
+
+### Post detail
+
+Show:
+
+- Full content
+- Image
+- Original AI prompt
+- AI-generated prompt
+- Theme
+- AI provider/model
+- Generation metadata
+- Schedule
+- Time zone
+- Connected destinations
+- Publishing attempts
+- Platform publishing results
+- Error logs when applicable
+
+---
+
+# 14. Post Editing and Schedule Modification Rules
+
+Once a schedule/post has been created and its content generation process has begun, implement the following rules:
+
+### Editable
+
+- Schedule name
+- Publishing date
+- Publishing time
+- Time zone
+- Frequency
+- Schedule end date
+- Selected social accounts, subject to publishing status
+
+### Locked
+
+- Original content prompt
+- AI generation theme
+- Content generation instructions
+- Original content-generation configuration
+
+The post's original AI-generation configuration must remain immutable after schedule submission.
+
+If the user wants different content or a different theme, they must create a new post/schedule.
+
+### Account reassignment
+
+Allow the user to assign an already generated post to additional connected accounts.
+
+When assigning a post to a new account:
+
+- Validate the destination.
+- Validate the content against platform restrictions.
+- Generate platform-specific formatting if needed without modifying the original source post.
+- Create a separate publishing record.
+- Maintain an audit trail.
+- Do not duplicate the original content record.
+
+### Publishing state restrictions
+
+Do not allow changing destinations or schedules for a post while a publishing job is actively executing unless the system safely cancels or reconciles the current job.
+
+---
+
+# 15. Schedule Management
+
+Create a dedicated Schedules section.
+
+Display schedules using:
+
+- List view
+- Calendar view
+- Daily view
+- Weekly view
+
+Each schedule should show:
+
+- Name
+- Content topic
+- Frequency
+- Time
+- Time zone
+- Next execution
+- Social destinations
+- Status
+
+Schedule statuses:
+
+- Active
+- Paused
+- Completed
+- Cancelled
+- Error
+
+Allow users to:
+
+- Pause
+- Resume
+- Edit schedule timing
+- Change time zone
+- Change frequency
+- View associated posts
+- Delete schedule
+- Duplicate schedule
+
+Deleting a schedule should not automatically delete published posts or generated content.
+
+---
+
+# 16. Notifications
+
+Implement an in-app notification system.
+
+Notify users about:
+
+- Social account connected
+- Social account disconnected
+- Token expired
+- AI content generation started
+- AI content generated
+- Image generated
+- Post awaiting approval
+- Post published
+- Publishing failed
+- Schedule paused
+- Schedule completed
+- AI provider error
+- API usage limits
+
+Notifications should include:
+
+- Title
+- Message
+- Notification type
+- Timestamp
+- Related post
+- Related schedule
+- Read/unread status
+
+Use toast notifications for immediate feedback and a persistent notification center for history.
+
+Prepare optional email notifications for future implementation.
+
+---
+
+# 17. Settings
+
+Create a comprehensive Settings section.
+
+### General
+
+- Application name
+- User profile
+- Display preferences
+- Language
+- Default time zone
+- Date format
+- Time format
+
+### AI Settings
+
+- Default AI provider
+- API keys
+- Default models
+- Temperature/configuration where supported
+- Content-generation preferences
+- Image-generation provider
+- Image model
+- Generation quality
+- Default image style
+- Usage limits
+
+### Social Media Settings
+
+- Connected accounts
+- Connection management
+- Default publishing destinations
+- Platform-specific content settings
+- Reauthorization
+
+### Scheduling Settings
+
+- Default time zone
+- Default publishing time
+- Default frequency
+- Schedule behavior
+- Auto-publishing settings
+- Approval requirements
+- Retry behavior
+
+### Content Settings
+
+- Default tone
+- Default themes
+- Hashtag preferences
+- Emoji preferences
+- CTA preferences
+- Default language
+- Content length
+
+### Application Settings
+
+- Theme
+- Dark/light mode
+- Sidebar preferences
+- Notifications
+- Privacy
+- Security
+- Storage preferences
+
+All settings must be dynamically loaded and saved to the database.
+
+Do not create nonfunctional UI switches.
+
+---
+
+# 18. Database Design
+
+Create normalized MySQL schema and migration files.
+
+At minimum, include the following tables:
+
+```text
+users
+user_settings
+social_connections
+social_accounts
+ai_provider_settings
+content_schedules
+schedule_destinations
+schedule_occurrences
+posts
+post_versions
+post_destinations
+publishing_jobs
+ai_generation_jobs
+notifications
+job_logs
+oauth_states
+audit_logs
+```
+
+Add additional tables when required.
+
+### Database requirements
+
+- Primary keys
+- Foreign keys
+- Appropriate indexes
+- Unique constraints
+- Status enums or validated status values
+- Created and updated timestamps
+- Soft deletes where appropriate
+- Transactional updates
+- Referential integrity
+
+### Queue requirements
+
+Jobs must support:
+
+- Pending
+- Processing
+- Completed
+- Failed
+- Retry
+- Cancelled
+
+Fields should include:
+
+- Job ID
+- User ID
+- Related post/schedule
+- Job type
+- Payload
+- Status
+- Attempt count
+- Max attempts
+- Scheduled execution time
+- Started time
+- Completed time
+- Last error
+- Locked/claimed information
+
+Implement atomic job claiming to prevent multiple cron processes from executing the same job.
+
+---
+
+# 19. Security Requirements
+
+Implement:
+
+- Secure authentication
+- Password hashing
+- Session security
+- CSRF protection
+- XSS prevention
+- SQL injection prevention
+- Input validation
+- Output escaping
+- Authorization checks
+- Rate limiting
+- OAuth state validation
+- Encrypted social tokens
+- Secure API keys
+- Upload security
+- File access controls
+- Audit logs
+- Environment-based secrets
+- Error logging without leaking secrets
+
+Do not expose:
+
+- OAuth access tokens
+- Refresh tokens
+- API keys
+- Database credentials
+- Private filesystem paths
+- Internal exception traces
+
+Do not use localStorage as secure credential storage.
+
+---
+
+# 20. API Structure
+
+Create organized REST API endpoints.
+
+Example:
+
+```text
+/api/auth/
+/api/social/
+/api/ai/
+/api/posts/
+/api/schedules/
+/api/notifications/
+/api/settings/
+```
+
+Examples:
+
+```text
+GET    /api/social/accounts
+POST   /api/social/connect
+GET    /api/social/oauth/callback
+DELETE /api/social/accounts/{id}
+
+POST   /api/ai/generate-content
+POST   /api/ai/generate-image
+
+GET    /api/posts
+GET    /api/posts/{id}
+POST   /api/posts
+PUT    /api/posts/{id}/schedule
+
+GET    /api/schedules
+POST   /api/schedules
+PUT    /api/schedules/{id}
+POST   /api/schedules/{id}/pause
+POST   /api/schedules/{id}/resume
+DELETE /api/schedules/{id}
+
+GET    /api/notifications
+POST   /api/notifications/{id}/read
+
+GET    /api/settings
+PUT    /api/settings
+```
+
+Use consistent JSON responses.
+
+Example success:
+
+```json
+{
+  "success": true,
+  "message": "Schedule created successfully",
+  "data": {}
+}
+```
+
+Example failure:
+
+```json
+{
+  "success": false,
+  "message": "Unable to create schedule",
+  "errors": {}
+}
+```
+
+---
+
+# 21. Reliability and Performance
+
+Implement:
+
+- Database transactions
+- Queue-based processing
+- Idempotency keys
+- Duplicate-job prevention
+- Atomic job locking
+- Retry policies
+- Exponential backoff
+- API timeout handling
+- Error recovery
+- Logging
+- Pagination
+- Lazy loading where appropriate
+- Indexed database queries
+- Efficient image handling
+- AJAX-based UI updates
+
+Avoid:
+
+- Long-running web requests for AI generation
+- Duplicate publishing
+- Running multiple copies of the same job
+- Unnecessary API calls
+- Excessive polling
+- Loading the entire post history at once
+
+---
+
+# 22. User Experience
+
+Every interaction should have a clear state.
+
+For example:
+
+- Loading
+- Processing
+- Success
+- Failed
+- Empty
+- Disabled
+- Retry
+
+Provide helpful error messages.
+
+Do not use alert().
+
+Use modern modals, toast notifications, inline validation, loading indicators, and confirmation dialogs.
+
+The user should be able to understand:
+
+- What is happening
+- What will happen next
+- Whether a post is generated
+- Whether it is scheduled
+- Whether it was published
+- Whether an action failed
+
+---
+
+# 23. Implementation Workflow
+
+Follow this implementation sequence.
+
+### Phase 1 – Architecture
+
+- Inspect the existing project.
+- Do not overwrite existing working code without understanding it.
+- Plan the architecture.
+- Create project structure.
+- Configure environment.
+- Establish routing.
+- Create database schema and migrations.
+
+### Phase 2 – Authentication and Core UI
+
+- Authentication
+- Dashboard
+- Navigation
+- User settings
+- Responsive layout
+- Theme system
+
+### Phase 3 – Social Connections
+
+- OAuth integrations
+- Account discovery
+- Token storage
+- Token refreshing
+- Connected account management
+
+### Phase 4 – AI Integration
+
+- AI provider abstraction
+- ChatGPT integration
+- Gemini integration
+- Content generation
+- Image prompt generation
+- Image generation
+- Post preview
+
+### Phase 5 – Post Creation Wizard
+
+- Multi-step wizard
+- Dynamic forms
+- Social account selection
+- Scheduling
+- Preview
+- Save draft
+- Submit schedule
+
+### Phase 6 – Scheduling System
+
+- Schedule engine
+- Time-zone handling
+- Recurring schedules
+- Occurrence tracking
+- Cron dispatcher
+
+### Phase 7 – Job Queue
+
+- AI generation worker
+- Image generation
+- Publishing worker
+- Retry logic
+- Job locking
+- Logging
+
+### Phase 8 – Posts and Schedules
+
+- Posts list
+- Post details
+- Destination reassignment
+- Schedule editing
+- Calendar
+- Filters
+
+### Phase 9 – Settings and Notifications
+
+- Complete settings
+- Notifications
+- User preferences
+- AI configuration
+
+### Phase 10 – Testing and Optimization
+
+- Test all workflows
+- Fix errors
+- Validate permissions
+- Verify OAuth
+- Test time zones
+- Test recurring schedules
+- Test cron
+- Test retries
+- Test duplicate prevention
+- Test publishing
+- Test mobile responsiveness
+
+---
+
+# 24. Development Rules
+
+1. Build actual functionality, not mock interactions.
+2. Do not create placeholder buttons that do nothing.
+3. Do not hardcode dashboard metrics.
+4. Do not hardcode social account lists.
+5. Do not fake successful OAuth connections.
+6. Do not fake AI content or image generation success.
+7. Use official social APIs.
+8. Use reusable PHP services.
+9. Use prepared SQL statements.
+10. Validate all user inputs.
+11. Use server-side authorization.
+12. Keep AI, social, scheduling, and publishing services separate.
+13. Make the UI responsive.
+14. Use AJAX where appropriate.
+15. Maintain a clean codebase.
+16. Add comments only where they are genuinely useful.
+17. Provide a README with installation and setup instructions.
+18. Include `.env.example`.
+19. Include SQL migrations.
+20. Include cron configuration instructions.
+21. Include setup instructions for OAuth credentials.
+22. Include AI provider configuration instructions.
+23. Include local development instructions.
+24. Do not require paid libraries for the frontend.
+25. Design the system to support future platforms such as X, Threads, Pinterest, TikTok, and YouTube without rewriting the core architecture.
+
+---
+
+# 25. Final Deliverable
+
+Build the entire application in the existing project workspace.
+
+Start by inspecting the project files, then create an implementation plan and proceed to implement the application in phases.
+
+Prioritize a functional end-to-end MVP first:
+
+1. Authentication
+2. Social account connection
+3. AI post content generation
+4. AI image generation
+5. Multi-step post creation
+6. Schedule creation
+7. Cron-based job queue
+8. Automatic publishing
+9. Post management
+10. Settings
+
+Ensure the application can eventually run in a real environment after the user configures:
+
+- Database credentials
+- AI API keys
+- Social platform OAuth credentials
+- Image generation provider
+- Cron jobs
+
+**Do not stop at a plan or design document. Write the code, create the database schema, implement the actual workflows, test the application, fix errors, and continue until the working implementation is complete or you reach a clearly documented external API limitation.**
+
+When external credentials or platform permissions are unavailable, implement the integration architecture and setup instructions, but clearly distinguish implemented code from functionality that cannot be verified without real credentials.
+
+Begin now by inspecting the existing project workspace.
