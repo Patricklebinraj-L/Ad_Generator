@@ -216,8 +216,8 @@ use SocialFlow\Support\Security;
                 <h2>12. Contact Us</h2>
                 <p>If you have questions, concerns, or requests regarding this Privacy Policy or your data, please contact us:</p>
                 <ul>
-                    <li><strong>Email:</strong> <a href="mailto:privacy@socialflow.ai">privacy@socialflow.ai</a></li>
-                    <li><strong>Data Protection Officer:</strong> <a href="mailto:dpo@socialflow.ai">dpo@socialflow.ai</a></li>
+                    <li><strong>Email:</strong> <a href="mailto:privacy@socialflows.freedev.app">privacy@socialflows.freedev.app</a></li>
+                    <li><strong>Data Protection Officer:</strong> <a href="mailto:dpo@socialflows.freedev.app">dpo@socialflows.freedev.app</a></li>
                     <li><strong>Postal Address:</strong> SocialFlow AI, Privacy Team, [Your Business Address]</li>
                 </ul>
                 <p>We aim to respond to all inquiries within 30 days.</p>

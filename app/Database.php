@@ -32,6 +32,7 @@ final class Database {
         $now = $driver==='sqlite' ? "TEXT DEFAULT CURRENT_TIMESTAMP" : "TIMESTAMP DEFAULT CURRENT_TIMESTAMP";
         $updated = $driver==='sqlite' ? "TEXT DEFAULT CURRENT_TIMESTAMP" : "TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP";
         $pdo->exec("CREATE TABLE IF NOT EXISTS migration_versions (id VARCHAR(80) PRIMARY KEY, applied_at $now)");
+        $ins = $pdo->prepare('INSERT INTO migration_versions(id) VALUES(?)');
         $version='001_core'; $check=$pdo->prepare('SELECT id FROM migration_versions WHERE id=?'); $check->execute([$version]); $v1Applied=(bool)$check->fetch();
         $statements = [
           "CREATE TABLE IF NOT EXISTS users (id $auto, name VARCHAR(120) NOT NULL, email VARCHAR(190) NOT NULL UNIQUE, password_hash VARCHAR(255) NOT NULL, created_at $now, updated_at $updated)",
@@ -52,7 +53,7 @@ final class Database {
         ];
         if(!$v1Applied) { foreach($statements as $sql) $pdo->exec($sql); }
         $indexes = ['posts_user_status'=>'CREATE INDEX idx_posts_user_status ON posts(user_id,status)','posts_user_date'=>'CREATE INDEX idx_posts_user_date ON posts(user_id,scheduled_at)','schedule_due'=>'CREATE INDEX idx_schedules_due ON content_schedules(status,next_run_at)','jobs_due'=>'CREATE INDEX idx_ai_jobs_due ON ai_generation_jobs(status,run_at)','publish_due'=>'CREATE INDEX idx_publish_due ON publishing_jobs(status,run_at)','notifications_user'=>'CREATE INDEX idx_notifications_user ON notifications(user_id,is_read,created_at)'];
-        if(!$v1Applied) { foreach($indexes as $name=>$sql) { try{$pdo->exec($sql);}catch(PDOException $e){ if(!str_contains(strtolower($e->getMessage()),'duplicate')&&!str_contains(strtolower($e->getMessage()),'already exists')) throw $e; } } $ins=$pdo->prepare('INSERT INTO migration_versions(id) VALUES(?)'); $ins->execute([$version]); }
+        if(!$v1Applied) { foreach($indexes as $name=>$sql) { try{$pdo->exec($sql);}catch(PDOException $e){ if(!str_contains(strtolower($e->getMessage()),'duplicate')&&!str_contains(strtolower($e->getMessage()),'already exists')) throw $e; } } $ins->execute([$version]); }
         $v2='002_account_token'; $check->execute([$v2]);
         if(!$check->fetch()) {
             $exists=false;

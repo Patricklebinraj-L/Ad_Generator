@@ -1,9 +1,26 @@
 Options -Indexes
+
 <IfModule mod_rewrite.c>
-RewriteEngine On
-RewriteRule ^(app|database|cron|storage|config|scripts)/ - [F,L]
-RewriteRule ^/?$ public/index.php [L]
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteCond %{REQUEST_FILENAME} !-d
-RewriteRule ^(.*)$ public/$1 [L]
+    RewriteEngine On
+    RewriteBase /Ad_Generator/
+    
+    # Block access to sensitive directories
+    RewriteRule ^(app|database|cron|storage|config|scripts)/ - [F,L]
+    
+    # Handle media.php directly (for generated images)
+    RewriteRule ^media\.php$ public/media.php [L,QSA]
+    
+    # Redirect root to public
+    RewriteRule ^/?$ public/index.php [L]
+    
+    # Rewrite all other requests to public folder
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "DENY"
+    Header set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>

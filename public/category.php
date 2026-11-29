@@ -240,15 +240,15 @@ use SocialFlow\Support\Security;
                     </div>
                     <div class="info-item">
                         <div class="label">Website</div>
-                        <div class="value"><a href="/">https://yourdomain.com</a></div>
+                        <div class="value"><a href="https://socialflows.freedev.app/" target="_blank">https://socialflows.freedev.app/</a></div>
                     </div>
                     <div class="info-item">
                         <div class="label">Privacy Policy URL</div>
-                        <div class="value"><a href="/privacy-policy.php">https://yourdomain.com/privacy-policy.php</a></div>
+                        <div class="value"><a href="https://socialflows.freedev.app/privacy-policy.php" target="_blank">https://socialflows.freedev.app/privacy-policy.php</a></div>
                     </div>
                     <div class="info-item">
                         <div class="label">Data Deletion URL</div>
-                        <div class="value"><a href="/data-deletion.php">https://yourdomain.com/data-deletion.php</a></div>
+                        <div class="value"><a href="https://socialflows.freedev.app/data-deletion.php" target="_blank">https://socialflows.freedev.app/data-deletion.php</a></div>
                     </div>
                     <div class="info-item">
                         <div class="label">Support Email</div>
