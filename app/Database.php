@@ -61,5 +61,20 @@ final class Database {
             if(!$exists) $pdo->exec('ALTER TABLE social_accounts ADD COLUMN encrypted_access_token '.$text);
             $ins->execute([$v2]);
         }
+
+        $v3='003_data_deletion'; $check->execute([$v3]);
+        if(!$check->fetch()) {
+            $pdo->exec("CREATE TABLE IF NOT EXISTS data_deletion_requests (
+                id $auto,
+                user_id BIGINT NOT NULL,
+                email VARCHAR(190) NOT NULL,
+                token VARCHAR(128) NOT NULL UNIQUE,
+                expires_at VARCHAR(40) NOT NULL,
+                status VARCHAR(30) NOT NULL DEFAULT 'pending',
+                completed_at VARCHAR(40),
+                created_at $now
+            )");
+            $ins->execute([$v3]);
+        }
     }
 }
