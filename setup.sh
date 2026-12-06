@@ -6,7 +6,7 @@ if [[ ! -f .env ]]; then
   appkey="$(openssl rand -hex 32)"
   tokenkey="$(openssl rand -base64 32)"
   sed -i "s/replace-with-64-character-random-secret/${appkey}/" .env
-  sed -i "s/replace-with-base64-32-byte-key/${tokenkey}/" .env
+  sed -i "s|replace-with-base64-32-byte-key|${tokenkey}|" .env
   echo "Created .env with generated secrets. Review database and OAuth/AI settings before starting."
 else
   echo ".env already exists; leaving it unchanged."

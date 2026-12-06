@@ -1,6 +1,6 @@
 # SocialFlow AI — Content Studio
 
-A complete PHP application package for AI-assisted social content creation, management, scheduling, and social publishing. Includes an animated responsive SaaS dashboard, session-based registration/login, automatic schema migrations, MySQL auto-creation (when DB credentials have CREATE DATABASE permission), AI provider integrations, image generation, Facebook/Instagram OAuth and publishing foundations, LinkedIn OAuth connection, a recurring scheduler, cron workers, and environment-based configuration.
+A complete PHP application package for AI-assisted social content creation, management, scheduling, and social publishing. Includes an animated responsive SaaS dashboard, session-based registration/login, automatic schema migrations, MySQL auto-creation (when DB credentials have CREATE DATABASE permission), AI provider integrations, image generation, Facebook, Instagram, and LinkedIn OAuth and publishing, and Buffer channel imports, a recurring scheduler, cron workers, and environment-based configuration.
 
 ## Quick start (Windows)
 1. Install PHP 8.2+ and enable `pdo_mysql`, `curl`, and `openssl`.
@@ -46,44 +46,44 @@ Configure one or both:
 The create-post wizard lets you generate, edit, and regenerate text. Image generation is a separate optional request. Provider credentials are never sent to the browser.
 
 
-## Social integrations — configure before live use
+## Connect publishing accounts
 
-### Facebook Pages and Instagram Professional
-1. Create a Meta developer app and configure Facebook Login.
-2. Set the callback URI to the exact value in `FACEBOOK_REDIRECT_URI` (the sample uses `http://localhost:8080/oauth.php?platform=facebook&callback=1`).
-3. Configure required permissions, including page listing/management and Instagram professional publishing permissions, as applicable. App review/business verification may be required.
-4. Set `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, `FACEBOOK_REDIRECT_URI`, and `FACEBOOK_GRAPH_VERSION`.
-5. Connect via Social Accounts. Page destinations are discovered when permitted; Instagram professional accounts are discovered from linked pages.
+Set `APP_URL` to the exact public URL of the app, including any subdirectory that serves `index.php`, `oauth.php`, and `media.php`. Set `SESSION_SECURE=true` on HTTPS deployments. Sign in to SocialFlow on the same origin used in the provider callback. Each registered callback must match the configured value exactly, including its query string.
 
-Facebook Page text and image publishing are implemented in the publishing worker. Instagram image publishing is implemented using the Graph API container/publish flow. Instagram publishing requires a public image URL, an `APP_URL` reachable by Meta, professional-account eligibility, and the necessary permissions. Localhost is not publicly reachable for this use.
+### Facebook Pages and Instagram professional accounts
 
+1. Set `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, and `FACEBOOK_REDIRECT_URI`. The callback path and query are `/oauth.php?platform=facebook&callback=1`. Use your deployed public base URL or a provider-approved development callback.
+2. For Facebook, grant `pages_show_list`, `pages_read_engagement`, and `pages_manage_posts`. Sign in as someone who can create content for the Page.
+3. For Instagram, use a Business or Creator account linked to a Facebook Page you manage. Grant `pages_show_list`, `pages_read_engagement`, `instagram_basic`, and `instagram_content_publish`. If you use Facebook Login for Business, set the optional `FACEBOOK_LOGIN_CONFIG_ID` and `INSTAGRAM_LOGIN_CONFIG_ID` to configurations granting the relevant user-token permissions.
+4. Test in development with an app-role account. For general users, complete the applicable Meta app review, access and verification requirements, and switch the app to Live mode.
+5. Connect Facebook or Instagram separately from **Social Accounts**. Reconnect if Meta's grants change.
+
+Facebook Pages support text and single-image posts. Instagram supports single-image posts. Direct Instagram publishing needs a publicly reachable HTTPS `APP_URL` for media, and PHP GD for converting PNG/WebP images to JPEG. A compatible JPEG can be published without GD.
 
 ### LinkedIn
-1. Create a LinkedIn developer app and request the publishing product/permissions you need.
-2. Set the callback URI to `LINKEDIN_REDIRECT_URI`.
-3. Configure `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, and `LINKEDIN_REDIRECT_URI`.
 
-LinkedIn OAuth authorization and profile discovery foundations are implemented. **LinkedIn publishing is not yet implemented in this package.** Publishing is permission-dependent and requires additional platform-specific authoring/media APIs.
+Enable **Sign In with LinkedIn using OpenID Connect** and **Share on LinkedIn** for your app. Set `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, and `LINKEDIN_REDIRECT_URI`, using `/oauth.php?platform=linkedin&callback=1` under your public base URL. The integration requests `openid profile w_member_social` and publishes text and single-image posts to member profiles. Set `LINKEDIN_API_VERSION` to an active monthly LinkedIn REST version. Reconnect when the member token expires.
 
+### Buffer
 
-## Background workers (cron)
-Cron is required for scheduled and recurring jobs. From the project root, configure:
+Buffer's GraphQL API is available on its Free plan, subject to channel and posting limits. For multi-user deployments, register a confidential Buffer OAuth app and set `BUFFER_CLIENT_ID`, `BUFFER_CLIENT_SECRET`, and `BUFFER_REDIRECT_URI`. Use `/oauth.php?platform=buffer&callback=1` under your public base URL. After connecting channels in Buffer, users can select **Social Accounts → Connect Buffer** to authorize channel discovery and scheduled posting. SocialFlow stores the tokens encrypted and refreshes access as needed.
+
+**Import with Buffer API key** is available for personal workflows. Use a key with account read, post read/write, and media upload permissions. Select either the direct or Buffer destination for an account to avoid posting twice. Buffer manages delivery after submission. SocialFlow checks its delivery status before reporting publication.
+
+### Schedule and run the worker
+
+In the composer, write or generate content, add an image if needed, select your destinations, then choose **Schedule once** or **Recurring schedule**. Open **Post details** in Posts or Schedules to change destinations or timing before the worker takes the job. The same view shows destination errors and partial results.
+
+The local launch scripts run the worker while the development server is open. For a deployment, configure one recurring worker on the web app's environment, with access to the same database, encryption key, and image storage. Run it every minute. On Linux use cron.
 
 ```cron
-* * * * * php /absolute/project/path/cron/worker.php dispatch >> /absolute/project/path/storage/logs/cron.log 2>&1
-* * * * * php /absolute/project/path/cron/worker.php generate >> /absolute/project/path/storage/logs/cron.log 2>&1
-* * * * * php /absolute/project/path/cron/worker.php publish >> /absolute/project/path/storage/logs/cron.log 2>&1
-15 3 * * * php /absolute/project/path/cron/worker.php cleanup >> /absolute/project/path/storage/logs/cron.log 2>&1
+* * * * * /usr/bin/php /absolute/project/path/cron/worker.php run >> /absolute/project/path/storage/logs/cron.log 2>&1
+15 3 * * * /usr/bin/php /absolute/project/path/cron/worker.php cleanup
 ```
 
-- `dispatch`: create due recurring schedule occurrences and queue publication.
-- `generate`: worker entrypoint (composer currently generates text through the API; this worker is reserved for queued generation and prints an idle note until async generation jobs are enqueued).
-- `publish`: attempt Facebook Page or Instagram Professional publishing where supported. Unsupported destinations are marked failed and a notification is created; the system never reports fake success.
-- `cleanup`: purge old OAuth state and older job log records.
+On Windows/XAMPP, create a Windows Task Scheduler task that repeats every minute. Set **Program** to `C:\xampp\php\php.exe`, **Arguments** to `"C:\xampp\htdocs\Ad_Generator\cron\worker.php" run`, and **Start in** to `C:\xampp\htdocs\Ad_Generator`. Use an account that can read the app configuration and images and access the database. Check that the task is enabled and its last run result is successful. Run `php cron/worker.php run` to check the worker manually.
 
-Run workers manually to smoke-check the CLI environment: `php cron/worker.php dispatch`.
-
-
+The worker dispatches due recurring occurrences, processes queued posts, and records each destination result. After downtime it sends one overdue occurrence per recurring plan and advances to the next future time. If a delivery stops mid-request or the provider's outcome is unclear, check the channel before rescheduling to avoid a duplicate. Buffer may take additional time to confirm delivery.
 ## Core feature map
 - Registration, login/logout, sessions and CSRF tokens
 - Automatic database initialization and versioned migration tracking
@@ -93,11 +93,11 @@ Run workers manually to smoke-check the CLI environment: `php cron/worker.php di
 - Caption, hashtags, CTA and image prompt generation (OpenAI/Gemini)
 - OpenAI image generation, local image storage, secure media endpoint
 - One-time and recurring schedules (daily/weekly/monthly), timezone-aware date entry
-- Social account management and OAuth foundations for Facebook and LinkedIn
+- Social account management and OAuth for Meta and LinkedIn, plus Buffer channel import
 - Meta discovery for Facebook Pages and linked Instagram Professional accounts
 - Encrypted OAuth token storage
 - Facebook Page text/image publishing
-- Instagram image publishing
+- Instagram image publishing and LinkedIn member text/image publishing
 - Notifications
 - Settings persistence (timezone, theme, AI provider)
 - Cron schedule dispatch and publishing jobs
@@ -105,10 +105,10 @@ Run workers manually to smoke-check the CLI environment: `php cron/worker.php di
 ## API routes
 - `auth.register`, `auth.login`, `auth.logout`, `auth.me`
 - `dashboard`
-- `posts` (GET/POST/PUT/DELETE)
+- `posts` (GET/POST/PUT/DELETE), `posts.image` (POST)
 - `ai.generate`, `ai.image`
 - `schedules` (GET/POST), `schedules.pause`, `schedules.resume`
-- `social.accounts`, `social.destinations`, `social.disconnect`
+- `social.accounts`, `social.destinations`, `social.disconnect`, `social.buffer`
 - `settings` (GET/PUT)
 - `notifications`, `notifications.read`
 
@@ -126,12 +126,12 @@ All API calls return a consistent JSON envelope and protected endpoints require 
 - Audit publishing worker retries and the external API's rate limits.
 
 ## Known limitations / external dependencies
-- This workspace does not include your live API credentials or social app approvals; live connections cannot be verified here.
+- Live connection and publishing depend on provider app approval, compatible account types, and valid credentials.
 - Meta OAuth and destination discovery require correct app settings and granted permissions.
-- LinkedIn publishing is not implemented yet.
+- Direct LinkedIn publishing supports member profiles. Connect LinkedIn Pages via an eligible Buffer channel.
 - Instagram only publishes image-based content currently; video/carousels are not supported.
 - Analytics metrics are not implemented beyond the dashboard content status chart.
-- This execution environment does not have PDO database drivers installed, so live database migration/runtime testing was not possible here. PHP syntax and frontend JavaScript syntax checks were run successfully.
+
 
 ## Image generation provider failover
 

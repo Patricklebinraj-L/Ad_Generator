@@ -1,43 +1,257 @@
 <?php
 declare(strict_types=1);
-require_once dirname(__DIR__).'/app/bootstrap.php';
-use SocialFlow\Database; use SocialFlow\Support\Security;
-$mode=$argv[1]??'dispatch';$pdo=Database::connect();$now=gmdate('Y-m-d\TH:i:s\Z');
-function logWorker(string $type,string $msg):void { $p=Database::connect();$s=$p->prepare('INSERT INTO job_logs(job_type,level,message) VALUES(?,?,?)');$s->execute([$type,'info',$msg]);Security::log("[$type] $msg"); }
-function notifyUser(int $uid,string $title,string $message,string $type='info'):void { $p=Database::connect();$s=$p->prepare('INSERT INTO notifications(user_id,title,message,type) VALUES(?,?,?,?)');$s->execute([$uid,$title,$message,$type]); }
-if($mode==='dispatch'){
- $stmt=$pdo->prepare("SELECT * FROM content_schedules WHERE status='active' AND next_run_at IS NOT NULL AND next_run_at<=? ORDER BY next_run_at LIMIT 30");$stmt->execute([$now]);$due=$stmt->fetchAll();$count=0;
- foreach($due as $sch){$pdo->beginTransaction();try{$exists=$pdo->prepare('SELECT id FROM schedule_occurrences WHERE schedule_id=? AND occurrence_at=?');$exists->execute([$sch['id'],$sch['next_run_at']]);if($exists->fetch()){$pdo->rollBack();continue;}$pdo->prepare('INSERT INTO schedule_occurrences(schedule_id,post_id,occurrence_at,status) VALUES(?,?,?,?)')->execute([$sch['id'],$sch['post_id'],$sch['next_run_at'],'queued']);$occId=(int)$pdo->lastInsertId();$pdo->prepare('INSERT INTO publishing_jobs(user_id,post_id,payload,status,run_at) VALUES(?,?,?,?,?)')->execute([$sch['user_id'],$sch['post_id'],json_encode(['occurrence_id'=>$occId]),'pending',$sch['next_run_at']]);$next=nextOccurrence($sch);if($next){$pdo->prepare('UPDATE content_schedules SET next_run_at=? WHERE id=?')->execute([$next,$sch['id']]);}else{$pdo->prepare("UPDATE content_schedules SET status='completed',next_run_at=NULL WHERE id=?")->execute([$sch['id']]);}$pdo->commit();$count++;}catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();logWorker('dispatch','Schedule '.$sch['id'].' error: '.$e->getMessage());}}
- echo "Dispatched $count schedule occurrence(s).\n";
-} elseif($mode==='generate'){
- echo "AI worker: no queued generation tasks. Generation is currently invoked from the composer API; queue is ready for asynchronous extensions.\n";
-} elseif($mode==='publish'){
- $stmt=$pdo->prepare("SELECT * FROM publishing_jobs WHERE status='pending' AND run_at<=? ORDER BY run_at LIMIT 20");$stmt->execute([$now]);$jobs=$stmt->fetchAll();$processed=0;
- foreach($jobs as $job){$upd=$pdo->prepare("UPDATE publishing_jobs SET status='processing',locked_at=? WHERE id=? AND status='pending'");$upd->execute([$now,$job['id']]);if(!$upd->rowCount())continue;
-  $postQ=$pdo->prepare('SELECT * FROM posts WHERE id=? AND user_id=?');$postQ->execute([$job['post_id'],$job['user_id']]);$post=$postQ->fetch();
-  $destQ=$pdo->prepare('SELECT pd.*,sa.external_account_id,sa.account_type,sa.encrypted_access_token,sa.account_name FROM post_destinations pd LEFT JOIN social_accounts sa ON sa.id=pd.account_id WHERE pd.post_id=? AND pd.user_id=?');$destQ->execute([$job['post_id'],$job['user_id']]);$destinations=$destQ->fetchAll();
-  if(!$post){$reason='The post record no longer exists.';}elseif(!$destinations){$reason='No publishing destination is assigned to this post.';}else{$reason='';}
-  $success=0;$fail=0;
-  foreach($destinations as $dest){if(!$post)break;try{
-    if($dest['platform']==='facebook'&&($dest['account_type']??'')==='page'&&$dest['external_account_id']&&$dest['encrypted_access_token']){
-      $token=Security::decrypt($dest['encrypted_access_token']);if(!$token)throw new RuntimeException('Could not decrypt the Page token. Check TOKEN_ENCRYPTION_KEY.');$postText=trim(($post['content']??'')."\n\n".implode(' ',json_decode($post['hashtags']??'[]',true)?:[])."\n".($post['cta']??''));
-      $graph=\SocialFlow\Support\Env::get('FACEBOOK_GRAPH_VERSION','v23.0');$pageId=$dest['external_account_id'];$imagePath=$post['image_path']??'';$file=dirname(__DIR__).'/'.$imagePath;
-      if($imagePath&&is_file($file)){$ch=curl_init('https://graph.facebook.com/'.$graph.'/'.$pageId.'/photos');$fields=['caption'=>$postText,'access_token'=>$token,'source'=>new CURLFile($file,'image/png',basename($file))];curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$fields,CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>60]);}
-      else{$ch=curl_init('https://graph.facebook.com/'.$graph.'/'.$pageId.'/feed');curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>http_build_query(['message'=>$postText,'access_token'=>$token]),CURLOPT_HTTPHEADER=>['Content-Type: application/x-www-form-urlencoded'],CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>40]);}
-      $body=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);$curlError=curl_error($ch);curl_close($ch);$resp=json_decode((string)$body,true);if($status<200||$status>=300||empty($resp['id']))throw new RuntimeException($resp['error']['message']??($curlError?:'Facebook Graph API returned HTTP '.$status));
-      $pdo->prepare("UPDATE post_destinations SET status='published',external_post_id=?,error_message=NULL WHERE id=?")->execute([$resp['id'],$dest['id']]);$success++;
-    }elseif($dest['platform']==='instagram'&&$dest['external_account_id']&&$dest['encrypted_access_token']&&($post['image_path']??'')){
-      $token=Security::decrypt($dest['encrypted_access_token']);if(!$token)throw new RuntimeException('Could not decrypt Instagram/Page token. Check TOKEN_ENCRYPTION_KEY.');$imageFile=basename($post['image_path']);$publicImageUrl=rtrim(\SocialFlow\Support\Env::get('APP_URL',''),'/').'/media.php?file='.rawurlencode($imageFile);if(!filter_var($publicImageUrl,FILTER_VALIDATE_URL))throw new RuntimeException('APP_URL must be a publicly reachable HTTPS address for Instagram media publishing.');$graph=\SocialFlow\Support\Env::get('FACEBOOK_GRAPH_VERSION','v23.0');$igId=$dest['external_account_id'];$caption=trim(($post['content']??'')."\n\n".implode(' ',json_decode($post['hashtags']??'[]',true)?:[])."\n".($post['cta']??''));
-      $containerResponse=graphPostForm('https://graph.facebook.com/'.$graph.'/'.$igId.'/media',['image_url'=>$publicImageUrl,'caption'=>$caption,'access_token'=>$token]);if(empty($containerResponse['id']))throw new RuntimeException($containerResponse['error']['message']??'Instagram media container could not be created.');$publishResponse=graphPostForm('https://graph.facebook.com/'.$graph.'/'.$igId.'/media_publish',['creation_id'=>$containerResponse['id'],'access_token'=>$token]);if(empty($publishResponse['id']))throw new RuntimeException($publishResponse['error']['message']??'Instagram publication failed.');$pdo->prepare("UPDATE post_destinations SET status='published',external_post_id=?,error_message=NULL WHERE id=?")->execute([$publishResponse['id'],$dest['id']]);$success++;
-    }else{throw new RuntimeException('Publishing is not implemented for this destination type or content type. Live publishing currently supports Facebook Pages and Instagram professional accounts with valid permissions and image media.');}
-  }catch(Throwable $e){$pdo->prepare("UPDATE post_destinations SET status='failed',error_message=? WHERE id=?")->execute([$e->getMessage(),$dest['id']]);$fail++;logWorker('publish','Destination '.$dest['id'].' failed: '.$e->getMessage());}}
-  if(!$post||!$destinations){$pdo->prepare("UPDATE publishing_jobs SET status='failed',attempts=attempts+1,last_error=?,locked_at=NULL WHERE id=?")->execute([$reason,$job['id']]);$pdo->prepare("UPDATE posts SET status='failed' WHERE id=?")->execute([$job['post_id']]);notifyUser((int)$job['user_id'],'Publishing needs attention',$reason,'warning');}
-  else{$jobStatus=$fail===0?'completed':'failed';$message=$fail===0?'Post published successfully.':"Published to $success destination(s), failed on $fail destination(s).";$pdo->prepare('UPDATE publishing_jobs SET status=?,attempts=attempts+1,last_error=?,locked_at=NULL WHERE id=?')->execute([$jobStatus,$fail?$message:null,$job['id']]);$postStatus=$success?'published':'failed';$pdo->prepare('UPDATE posts SET status=? WHERE id=?')->execute([$postStatus,$job['post_id']]);notifyUser((int)$job['user_id'],$success?'Post published':'Publishing failed',$message,$success?'success':'warning');}
-  $processed++;
- }
- echo "Processed $processed publishing job(s).\n";
-} elseif($mode==='cleanup'){
- $pdo->prepare('DELETE FROM oauth_states WHERE created_at < ?')->execute([gmdate('Y-m-d H:i:s',time()-1800)]);$pdo->prepare("DELETE FROM job_logs WHERE created_at < ?")->execute([gmdate('Y-m-d H:i:s',time()-60*60*24*30)]);echo "Maintenance cleanup complete.\n";
-} else {echo "Usage: php worker.php dispatch|generate|publish|cleanup\n";exit(2);}
-function graphPostForm(string $url,array $fields):array{$ch=curl_init($url);curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>http_build_query($fields),CURLOPT_HTTPHEADER=>['Content-Type: application/x-www-form-urlencoded'],CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>60]);$body=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);$error=curl_error($ch);curl_close($ch);$json=json_decode((string)$body,true);if($status<200||$status>=300)return ['error'=>['message'=>$json['error']['message']??($error?:'Graph API HTTP '.$status)]];return is_array($json)?$json:[];}
-function nextOccurrence(array $s):?string { $freq=$s['frequency']??'once';$tzName=$s['timezone']??'UTC';try{$tz=new DateTimeZone($tzName);}catch(Throwable){$tz=new DateTimeZone('UTC');}$baseUtc=new DateTimeImmutable($s['next_run_at']??$s['start_at']??'now',new DateTimeZone('UTC'));$base=$baseUtc->setTimezone($tz);$interval=max(1,(int)($s['interval_value']??1));if($freq==='once')return null;if($freq==='daily')$next=$base->modify("+$interval day");elseif($freq==='weekly')$next=$base->modify("+$interval week");elseif($freq==='monthly'){$first=$base->modify('first day of this month')->modify("+$interval month");$days=(int)$first->format('t');$day=min((int)$base->format('d'),$days);$next=$first->setDate((int)$first->format('Y'),(int)$first->format('m'),$day)->setTime((int)$base->format('H'),(int)$base->format('i'),(int)$base->format('s'));}elseif($freq==='custom_days'){ $days=json_decode($s['weekdays']??'[]',true)?:[];for($i=1;$i<=14;$i++){ $c=$base->modify('+'.$i.' day');if(in_array((int)$c->format('N'),$days,true)){$next=$c;break;}}if(!isset($next))return null;}else return null;if(!empty($s['end_at'])&&$next->format('Y-m-d')>substr($s['end_at'],0,10))return null;return $next->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');}
+
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+require_once dirname(__DIR__) . '/app/bootstrap.php';
+
+use SocialFlow\Database;
+use SocialFlow\Services\BufferService;
+use SocialFlow\Services\PostSchedule;
+use SocialFlow\Services\SocialPublisher;
+use SocialFlow\Support\Security;
+
+$db = Database::connect();
+$mode = $argv[1] ?? 'run';
+if ($mode === 'loop') {
+    while (true) {
+        $started = time();
+        dispatchSchedules($db);
+        publishPosts($db);
+        sleep(max(1, 60 - (time() - $started)));
+    }
+}
+if (in_array($mode, ['run', 'dispatch'], true)) dispatchSchedules($db);
+if (in_array($mode, ['run', 'publish'], true)) publishPosts($db);
+if ($mode === 'cleanup') {
+    $db->prepare('DELETE FROM oauth_states WHERE created_at < ?')->execute([gmdate('Y-m-d H:i:s', time() - 1800)]);
+    $db->prepare('DELETE FROM job_logs WHERE created_at < ?')->execute([gmdate('Y-m-d H:i:s', time() - 2592000)]);
+} elseif ($mode === 'generate') {
+    echo "AI generation is handled by the composer.\n";
+} elseif (!in_array($mode, ['run', 'dispatch', 'publish'], true)) {
+    fwrite(STDERR, "Usage: php worker.php run|loop|dispatch|publish|generate|cleanup\n");
+    exit(2);
+}
+
+function utc(int $offset = 0): string
+{
+    return gmdate('Y-m-d\TH:i:s\Z', time() + $offset);
+}
+
+function dispatchSchedules(PDO $db): void
+{
+    $query = $db->prepare("SELECT id,user_id FROM content_schedules WHERE status='active' AND next_run_at<=? ORDER BY next_run_at LIMIT 30");
+    $query->execute([utc()]);
+    $count = 0;
+    foreach ($query->fetchAll() as $candidate) {
+        $db->beginTransaction();
+        try {
+            PostSchedule::lockUser($db, (int) $candidate['user_id']);
+            $read = $db->prepare("SELECT cs.* FROM content_schedules cs JOIN posts p ON p.id=cs.post_id AND p.user_id=cs.user_id
+                WHERE cs.id=? AND cs.status='active' AND cs.next_run_at<=?
+                AND NOT EXISTS (SELECT 1 FROM publishing_jobs pj WHERE pj.post_id=cs.post_id AND pj.status IN ('pending','processing'))");
+            $read->execute([$candidate['id'], utc()]);
+            $schedule = $read->fetch();
+            if (!$schedule) {
+                $db->commit();
+                continue;
+            }
+            $db->prepare("INSERT INTO schedule_occurrences(schedule_id,post_id,occurrence_at,status) VALUES(?,?,?,'queued')")
+                ->execute([$schedule['id'], $schedule['post_id'], $schedule['next_run_at']]);
+            $payload = json_encode(['occurrence_id' => (int) $db->lastInsertId()]);
+            $db->prepare("INSERT INTO publishing_jobs(user_id,post_id,payload,status,run_at) VALUES(?,?,?,'pending',?)")
+                ->execute([$schedule['user_id'], $schedule['post_id'], $payload, $schedule['next_run_at']]);
+
+            // After downtime, publish the oldest due occurrence once and skip missed repeats.
+            $next = nextOccurrence($schedule);
+            while ($next && $next <= utc()) {
+                $schedule['next_run_at'] = $next;
+                $next = nextOccurrence($schedule);
+            }
+            $db->prepare('UPDATE content_schedules SET status=?,next_run_at=? WHERE id=?')
+                ->execute([$next ? 'active' : 'completed', $next, $schedule['id']]);
+            $db->commit();
+            ++$count;
+        } catch (Throwable $error) {
+            $db->rollBack();
+            Security::log("Schedule {$candidate['id']}: " . $error->getMessage());
+        }
+    }
+    echo "Dispatched $count occurrence(s).\n";
+}
+
+function publishPosts(PDO $db): void
+{
+    $query = $db->prepare("SELECT * FROM publishing_jobs WHERE (status='pending' AND run_at<=?)
+        OR (status='processing' AND locked_at<?) ORDER BY run_at LIMIT 50");
+    $query->execute([utc(), utc(-1800)]);
+    $count = 0;
+    foreach ($query->fetchAll() as $candidate) {
+        try {
+            $job = claimJob($db, $candidate);
+            if (!$job) continue;
+            deliverJob($db, $job);
+            ++$count;
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            Security::log("Publishing job {$candidate['id']}: " . $error->getMessage());
+        }
+    }
+    echo "Processed $count publishing job(s).\n";
+}
+
+function claimJob(PDO $db, array $candidate): ?array
+{
+    $db->beginTransaction();
+    PostSchedule::lockUser($db, (int) $candidate['user_id']);
+    $read = $db->prepare('SELECT * FROM publishing_jobs WHERE id=?');
+    $read->execute([$candidate['id']]);
+    $job = $read->fetch();
+    $stale = $job && $job['status'] === 'processing' && $job['locked_at'] < utc(-1800);
+    if (!$job || (!$stale && ($job['status'] !== 'pending' || $job['run_at'] > utc()))) {
+        $db->commit();
+        return null;
+    }
+    $busy = $db->prepare("SELECT id FROM publishing_jobs WHERE post_id=? AND id<>?
+        AND (status='processing' OR (status='pending' AND locked_at IS NOT NULL))");
+    $busy->execute([$job['post_id'], $job['id']]);
+    if (!$stale && $busy->fetch()) {
+        $db->commit();
+        return null;
+    }
+
+    $payload = json_decode($job['payload'] ?? '', true) ?: [];
+    if (!empty($payload['occurrence_id']) && !$job['locked_at']) {
+        $read = $db->prepare('SELECT cs.status FROM schedule_occurrences so JOIN content_schedules cs ON cs.id=so.schedule_id WHERE so.id=? AND cs.user_id=?');
+        $read->execute([$payload['occurrence_id'], $job['user_id']]);
+        $status = $read->fetchColumn();
+        if ($status === 'paused') {
+            $db->prepare('UPDATE publishing_jobs SET run_at=? WHERE id=?')->execute([utc(60), $job['id']]);
+            $db->commit();
+            return null;
+        }
+        if (!$status || $status === 'cancelled') {
+            $db->prepare("UPDATE publishing_jobs SET status='cancelled' WHERE id=?")->execute([$job['id']]);
+            $db->commit();
+            return null;
+        }
+    }
+    $db->prepare("UPDATE publishing_jobs SET status='processing',locked_at=? WHERE id=?")->execute([utc(), $job['id']]);
+    $db->commit();
+    $job['stale'] = $stale;
+    return $job;
+}
+
+function deliverJob(PDO $db, array $job): void
+{
+    $payload = json_decode($job['payload'] ?? '', true) ?: [];
+    $results = $payload['results'] ?? [];
+    $read = $db->prepare('SELECT * FROM posts WHERE id=? AND user_id=?');
+    $read->execute([$job['post_id'], $job['user_id']]);
+    $post = $read->fetch();
+    $read = $db->prepare('SELECT pd.*,sa.connection_id,sa.external_account_id,sa.account_type,sa.encrypted_access_token,
+        sa.status AS account_status,sc.status AS connection_status,sc.token_expires_at,sc.external_id AS connection_external_id
+        FROM post_destinations pd LEFT JOIN social_accounts sa ON sa.id=pd.account_id AND sa.user_id=pd.user_id AND sa.platform=pd.platform
+        LEFT JOIN social_connections sc ON sc.id=sa.connection_id AND sc.user_id=sa.user_id WHERE pd.post_id=? AND pd.user_id=?');
+    $read->execute([$job['post_id'], $job['user_id']]);
+    $destinations = $read->fetchAll();
+    $success = $failed = $waiting = 0;
+    $write = $db->prepare('UPDATE post_destinations SET status=?,external_post_id=?,error_message=? WHERE id=?');
+    $heartbeat = $db->prepare('UPDATE publishing_jobs SET payload=?,locked_at=? WHERE id=?');
+    foreach ($post ? $destinations : [] as $destination) {
+        $id = $destination['id'];
+        $result = $results[$id] ?? null;
+        if (!$result && $job['stale']) {
+            $result = ['status'=>'failed', 'error'=>'Publishing was interrupted. Check the social account before rescheduling.'];
+        }
+        if (!$result) {
+            try {
+                $remote = SocialPublisher::publish($post, $destination);
+                $result = ['id'=>$remote['id'], 'status'=>'submitted', 'submitted_at'=>time()];
+                applyRemoteStatus($result, $remote['status']);
+            } catch (Throwable $error) {
+                $result = ['status'=>'failed', 'error'=>$error->getMessage()];
+            }
+        } elseif ($result['status'] === 'submitted') {
+            try {
+                $remoteStatus = BufferService::status(SocialPublisher::token($destination), $result['id']);
+                applyRemoteStatus($result, $remoteStatus);
+            } catch (Throwable $error) {
+                $result['error'] = $error->getMessage();
+            }
+            if ($result['status'] === 'submitted' && time() - $result['submitted_at'] > 1800) {
+                $result['status'] = 'failed';
+                $result['error'] = 'Buffer delivery could not be confirmed. Check the post in Buffer before rescheduling.';
+            }
+        }
+        $results[$id] = $result;
+        $payload['results'] = $results;
+        $heartbeat->execute([json_encode($payload, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR), utc(), $job['id']]);
+        $write->execute([$result['status'], $result['id'] ?? null, $result['error'] ?? null, $id]);
+        if ($result['status'] === 'published') ++$success;
+        elseif ($result['status'] === 'submitted') ++$waiting;
+        else ++$failed;
+    }
+    if ($waiting) {
+        $db->prepare("UPDATE publishing_jobs SET status='pending',run_at=? WHERE id=?")->execute([utc(60), $job['id']]);
+        return;
+    }
+    $status = $failed && $success ? 'partial' : ($success ? 'published' : 'failed');
+    $message = $destinations && $post ? "Published to $success destination(s). Failed on $failed destination(s)."
+        : 'The post or its publishing destinations could not be found.';
+    $db->beginTransaction();
+    PostSchedule::lockUser($db, (int) $job['user_id']);
+    if (!empty($payload['occurrence_id'])) {
+        $db->prepare('UPDATE schedule_occurrences SET status=? WHERE id=?')->execute([$status, $payload['occurrence_id']]);
+    }
+    $read = $db->prepare("SELECT next_run_at FROM content_schedules WHERE post_id=? AND user_id=? AND status IN ('active','paused') ORDER BY id DESC LIMIT 1");
+    $read->execute([$job['post_id'],$job['user_id']]);
+    $next = $read->fetchColumn();
+    $db->prepare('UPDATE posts SET status=?,scheduled_at=COALESCE(?,scheduled_at) WHERE id=? AND user_id=?')
+        ->execute([$next ? 'scheduled' : $status, $next ?: null, $job['post_id'],$job['user_id']]);
+    $db->prepare('UPDATE publishing_jobs SET status=?,attempts=attempts+1,locked_at=NULL,last_error=? WHERE id=?')
+        ->execute([$status === 'published' ? 'completed' : $status, $status === 'published' ? null : $message, $job['id']]);
+    $db->prepare('INSERT INTO notifications(user_id,title,message,type) VALUES(?,?,?,?)')->execute([
+        $job['user_id'], match ($status) {'published'=>'Post published', 'partial'=>'Post partially published', default=>'Publishing failed'},
+        $message, $status === 'published' ? 'success' : 'warning',
+    ]);
+    $db->commit();
+}
+
+function applyRemoteStatus(array &$result, string $status): void
+{
+    if ($status === 'sent') {
+        $result['status'] = 'published';
+        unset($result['error']);
+    } elseif (in_array($status, ['error', 'needs_approval', 'draft'], true)) {
+        $result['status'] = 'failed';
+        $result['error'] = 'Buffer did not publish automatically. Check the post and channel in Buffer.';
+    }
+}
+
+function nextOccurrence(array $schedule): ?string
+{
+    $timezone = new DateTimeZone($schedule['timezone'] ?: 'UTC');
+    $current = (new DateTimeImmutable($schedule['next_run_at']))->setTimezone($timezone);
+    $anchor = (new DateTimeImmutable($schedule['start_at']))->setTimezone($timezone);
+    $interval = max(1, (int) $schedule['interval_value']);
+    $next = match ($schedule['frequency']) {
+        'daily' => $current->modify("+$interval day"),
+        'weekly' => $current->modify("+$interval week"),
+        'monthly' => $current->modify('first day of this month')->modify("+$interval month"),
+        'custom_days' => $current->modify('+1 day'),
+        default => null,
+    };
+    if (!$next) return null;
+    if ($schedule['frequency'] === 'monthly') {
+        $next = $next->setDate((int) $next->format('Y'), (int) $next->format('m'), min((int) $anchor->format('j'), (int) $next->format('t')));
+    }
+    if ($schedule['frequency'] === 'custom_days') {
+        $weekdays = array_map('intval', json_decode($schedule['weekdays'] ?? '', true) ?: []);
+        if (!$weekdays) return null;
+        while (!in_array((int) $next->format('N'), $weekdays, true)) $next = $next->modify('+1 day');
+    }
+    $next = $next->setTime((int) $anchor->format('H'), (int) $anchor->format('i'), (int) $anchor->format('s'));
+    $next = $next->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z');
+    if (!empty($schedule['end_at']) && $next > $schedule['end_at']) return null;
+    return $next;
+}

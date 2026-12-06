@@ -1,11 +1,15 @@
 Options -Indexes
 
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteBase /Ad_Generator/
     
     # Block access to sensitive directories
-    RewriteRule ^(app|database|cron|storage|config|scripts)/ - [F,L]
+    RewriteRule ^(app|database|cron|storage|config|scripts|\.[^/]+)/ - [F,L]
     
     # Handle media.php directly (for generated images)
     RewriteRule ^media\.php$ public/media.php [L,QSA]

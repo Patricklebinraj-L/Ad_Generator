@@ -22,6 +22,7 @@ final class Database {
         }
         self::$pdo->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
         self::$pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE,PDO::FETCH_ASSOC);
+        if ($driver !== 'sqlite') self::$pdo->exec("SET time_zone = '+00:00'");
         self::migrate(self::$pdo,$driver);
         return self::$pdo;
     }
